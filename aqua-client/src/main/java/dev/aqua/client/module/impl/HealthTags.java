@@ -25,7 +25,6 @@ public class HealthTags extends Module {
     public void render(dev.aqua.client.compat.WorldCtx ctx) {
         if (!isEnabled() || mc.world == null || mc.player == null) return;
         double max = range.getFloat();
-        Vec3d eye = mc.player.getEyePos();
         boolean any = false;
         for (Entity e : mc.world.getEntities()) {
             if (!(e instanceof LivingEntity le) || e == mc.player) continue;
@@ -35,7 +34,7 @@ public class HealthTags extends Module {
             float hp = le.getHealth();
             float mx = le.getMaxHealth();
             if (mx <= 0) continue;
-            if (eye.distanceTo(e.getPos()) > max) continue;
+            if (e.squaredDistanceTo(mc.player) > max * max) continue;
 
             float frac = Math.max(0, Math.min(1, hp / mx));
             int col = ColorUtil.lerp(0xFFFF3B3B, 0xFF5CFF7A, frac); // красный → зелёный
