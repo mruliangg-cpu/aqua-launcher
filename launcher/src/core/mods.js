@@ -272,9 +272,24 @@ async function prepareInstance(inst, onLog, onProgress) {
     writeMeta(inst, meta);
   } catch {}
 
+  // Удаляем Iris и встроенные шейдеры (по просьбе — ради FPS).
+  try {
+    for (const f of fs.readdirSync(modsDirClean)) {
+      if (/^iris[-_]/i.test(f)) {
+        fs.rmSync(path.join(modsDirClean, f), { force: true });
+        delete meta[f.replace(/\.disabled$/, '')];
+        onLog && onLog(L(`[Моды] Удалён Iris ${f}`, `[Mods] Removed Iris ${f}`));
+      }
+    }
+    const shDir = path.join(paths.instanceDir(inst.id), 'shaderpacks');
+    for (const [f, m] of Object.entries(meta)) {
+      if (m && m.type === 'shader') { fs.rmSync(path.join(shDir, f), { force: true }); delete meta[f]; }
+    }
+    writeMeta(inst, meta);
+  } catch {}
+
   const want = [];
   if (inst.fpsBoost !== false && FPS_PACK[inst.loader]) want.push(...FPS_PACK[inst.loader]); // по умолчанию включено во всех профилях
-  if (inst.loader === 'fabric' || inst.loader === 'quilt') want.push('iris'); // Iris (движок шейдеров) — всем
   const ac = require('./aquaclient');
   const ender = inst.loader === 'fabric' && (!!ac.jarFor(inst.mc) || ['1.21', '1.21.1'].includes(inst.mc)); // Aqua Client всегда установлен
   if (ender) want.push('fabric-api');
@@ -293,11 +308,6 @@ async function prepareInstance(inst, onLog, onProgress) {
     writeMeta(inst, meta);
     inst.preparedFor = key;
     store.save();
-  }
-
-  // Встроенный шейдер DreamLight в shaderpacks + выбрать его в iris.properties (по умолчанию выключен).
-  if (inst.loader === 'fabric' || inst.loader === 'quilt') {
-    try { await ensureShader(inst, 'dreamlight-shaders', onLog); } catch (e) { onLog && onLog(`[Shaders] ${e.message}`); }
   }
 
   const modsDir = path.join(paths.instanceDir(inst.id), 'mods');
