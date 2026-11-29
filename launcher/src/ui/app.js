@@ -869,7 +869,7 @@ function renderSettings() {
   const chk = (key, label) => `<label class="check"><input type="checkbox" data-set="${key}" ${st[key] ? 'checked' : ''}><i></i>${label}</label>`;
   const row = (label, control) => `<div class="set-row"><span>${label}</span>${control}</div>`;
   // Полоска RAM доходит до всей памяти ПК; рядом поле ввода — туда можно вписать сколько угодно (без лимита).
-  const maxRam = Math.max(2048, Math.floor(INFO.totalMem / 256) * 256);
+  const maxRam = Math.max(131072, Math.floor(INFO.totalMem / 256) * 256); // ползунок до 128 ГБ (а поле ввода — без лимита)
   const servers = [['', t('none')], ...(S.servers || []).map((s) => [s.address, `${s.name} (${s.address})`])];
   $('#settings-root').innerHTML = `
     <div class="card glass"><h4>${t('g_general')}</h4>
