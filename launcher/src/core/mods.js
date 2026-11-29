@@ -225,6 +225,36 @@ async function toggleBuiltin(instanceId, slug, onLog) {
   return { on: true };
 }
 
+// Скачивает встроенный шейдер в shaderpacks и прописывает его в iris.properties (выключенным).
+async function ensureShader(inst, slug, onLog) {
+  const dir = path.join(paths.instanceDir(inst.id), 'shaderpacks');
+  const meta = readMeta(inst);
+  const already = Object.entries(meta).find(([, m]) => m.builtin === slug && m.type === 'shader');
+  if (already && fs.existsSync(path.join(dir, already[0]))) { ensureIrisProps(inst, already[0]); return; }
+  const project = await getJson(`${MR}/project/${encodeURIComponent(slug)}`);
+  const params = new URLSearchParams({ game_versions: JSON.stringify([inst.mc]) });
+  const versions = await getJson(`${MR}/project/${project.id}/version?${params}`);
+  const version = versions.find((v) => v.version_type === 'release') || versions[0];
+  if (!version) return;
+  const file = version.files.find((f) => f.primary) || version.files[0];
+  const dest = path.join(dir, file.filename);
+  if (!fs.existsSync(dest)) await download(file.url, dest);
+  meta[file.filename] = { source: 'modrinth', projectId: project.id, title: project.title, icon: project.icon_url, version: version.version_number, type: 'shader', builtin: slug };
+  writeMeta(inst, meta);
+  ensureIrisProps(inst, file.filename);
+  onLog && onLog(L('[Шейдеры] DreamLight готов (выключен — включи в меню «Паки»)', '[Shaders] DreamLight ready (off — enable in the “Packs” menu)'));
+}
+
+function ensureIrisProps(inst, shaderFile) {
+  const p = path.join(paths.instanceDir(inst.id), 'config', 'iris.properties');
+  let txt = '';
+  try { txt = fs.readFileSync(p, 'utf8'); } catch {}
+  if (/^shaderPack=/m.test(txt)) return; // юзер уже выбрал пак — не трогаем
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  const add = `enableShaders=false\nshaderPack=${shaderFile}\n`;
+  fs.writeFileSync(p, txt ? (txt.endsWith('\n') ? txt : txt + '\n') + add : add);
+}
+
 /** FPS-пак + Aqua Client — вызывается перед запуском. */
 async function prepareInstance(inst, onLog, onProgress) {
   const meta = readMeta(inst);
@@ -244,6 +274,7 @@ async function prepareInstance(inst, onLog, onProgress) {
 
   const want = [];
   if (inst.fpsBoost !== false && FPS_PACK[inst.loader]) want.push(...FPS_PACK[inst.loader]); // по умолчанию включено во всех профилях
+  if (inst.loader === 'fabric' || inst.loader === 'quilt') want.push('iris'); // Iris (движок шейдеров) — всем
   const ac = require('./aquaclient');
   const ender = inst.loader === 'fabric' && (!!ac.jarFor(inst.mc) || ['1.21', '1.21.1'].includes(inst.mc)); // Aqua Client всегда установлен
   if (ender) want.push('fabric-api');
@@ -262,6 +293,11 @@ async function prepareInstance(inst, onLog, onProgress) {
     writeMeta(inst, meta);
     inst.preparedFor = key;
     store.save();
+  }
+
+  // Встроенный шейдер DreamLight в shaderpacks + выбрать его в iris.properties (по умолчанию выключен).
+  if (inst.loader === 'fabric' || inst.loader === 'quilt') {
+    try { await ensureShader(inst, 'dreamlight-shaders', onLog); } catch (e) { onLog && onLog(`[Shaders] ${e.message}`); }
   }
 
   const modsDir = path.join(paths.instanceDir(inst.id), 'mods');
