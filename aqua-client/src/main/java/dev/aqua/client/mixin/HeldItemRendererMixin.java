@@ -32,4 +32,14 @@ public class HeldItemRendererMixin {
     private int aqua$glowLight(int light) {
         return GlowingItems.on() ? 0xF000F0 : light;
     }
+
+    //#if MC >= 1.21.9
+    // Цвет свечения в руке: подкрашиваем геометрию предмета выбранным цветом (хрома = перелив).
+    @ModifyVariable(method = "renderFirstPersonItem", at = @At("HEAD"), argsOnly = true, require = 0)
+    private net.minecraft.client.render.VertexConsumerProvider aqua$tintItem(net.minecraft.client.render.VertexConsumerProvider vcp) {
+        if (!GlowingItems.on()) return vcp;
+        int c = GlowingItems.color();
+        return new dev.aqua.client.util.TintProvider(vcp, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+    }
+    //#endif
 }
