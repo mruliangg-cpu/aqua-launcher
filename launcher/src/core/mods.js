@@ -12,11 +12,14 @@ const FOLDER = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpack
 
 /** Моды для максимального FPS — ставятся автоматически, если включён «FPS Boost». */
 const FPS_PACK = {
-  fabric: ['sodium', 'lithium', 'ferrite-core', 'entityculling', 'immediatelyfast', 'modernfix', 'dynamic-fps', 'moreculling', 'cloth-config', 'badoptimizations', 'krypton', 'smart-fps-booster'],
+  fabric: ['sodium', 'lithium', 'ferrite-core', 'entityculling', 'immediatelyfast', 'modernfix', 'dynamic-fps', 'moreculling', 'cloth-config', 'badoptimizations', 'krypton'],
   quilt: ['sodium', 'lithium', 'ferrite-core', 'entityculling', 'immediatelyfast', 'modernfix', 'dynamic-fps', 'badoptimizations'],
   forge: ['embeddium', 'ferrite-core', 'entityculling', 'modernfix', 'immediatelyfast'],
   neoforge: ['sodium', 'ferrite-core', 'entityculling', 'modernfix', 'immediatelyfast'],
 };
+
+// Моды, которые ломают запуск (несовместимы с новыми версиями) — удаляются автоматически перед стартом.
+const BAD_MODS = [/smart[-_]?fps[-_]?booster/i];
 
 function instance(id) {
   const inst = store.state.instances.find((i) => i.id === id);
@@ -143,6 +146,20 @@ function remove(instanceId, file, type = 'mod') {
 /** FPS-пак + Aqua Client — вызывается перед запуском. */
 async function prepareInstance(inst, onLog, onProgress) {
   const meta = readMeta(inst);
+
+  // Чистим моды, которые ломают запуск (напр. Smart FPS Booster на 1.21.9+).
+  const modsDirClean = path.join(paths.instanceDir(inst.id), 'mods');
+  try {
+    for (const f of fs.readdirSync(modsDirClean)) {
+      if (BAD_MODS.some((re) => re.test(f))) {
+        fs.rmSync(path.join(modsDirClean, f), { force: true });
+        delete meta[f.replace(/\.disabled$/, '')];
+        onLog && onLog(L(`[Моды] Удалён несовместимый мод ${f}`, `[Mods] Removed incompatible mod ${f}`));
+      }
+    }
+    writeMeta(inst, meta);
+  } catch {}
+
   const want = [];
   if (inst.fpsBoost !== false && FPS_PACK[inst.loader]) want.push(...FPS_PACK[inst.loader]); // по умолчанию включено во всех профилях
   const ac = require('./aquaclient');
