@@ -32,6 +32,12 @@ class TintVC implements VertexConsumer {
     @Override public VertexConsumer overlay(int u, int v) { d.overlay(u, v); return this; }
     @Override public VertexConsumer light(int u, int v) { d.light(u, v); return this; }
     @Override public VertexConsumer normal(float x, float y, float z) { d.normal(x, y, z); return this; }
+    //#if MC >= 1.21.11
     @Override public VertexConsumer lineWidth(float width) { d.lineWidth(width); return this; }
+    @Override public VertexConsumer color(int argb) {
+        int a = (argb >>> 24) & 0xFF, r = (argb >> 16) & 0xFF, g = (argb >> 8) & 0xFF, b = argb & 0xFF;
+        d.color(r * tr / 255, g * tg / 255, b * tb / 255, a); return this;
+    }
+    //#endif
 }
 //#endif
