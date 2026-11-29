@@ -280,6 +280,8 @@ app.whenReady().then(() => {
   handle('mods:installed', (id, type) => mods.listInstalled(id, type));
   handle('mods:toggle', (id, file, type) => mods.toggle(id, file, type));
   handle('mods:remove', (id, file, type) => mods.remove(id, file, type));
+  handle('mods:builtin-list', (id) => mods.listBuiltin(id));
+  handle('mods:builtin-toggle', (id, slug) => mods.toggleBuiltin(id, slug, (line) => send('game:log', line)));
 });
 
 app.on('window-all-closed', () => app.quit());

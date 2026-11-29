@@ -12,7 +12,7 @@ const FOLDER = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpack
 
 /** Моды для максимального FPS — ставятся автоматически, если включён «FPS Boost». */
 const FPS_PACK = {
-  fabric: ['sodium', 'lithium', 'ferrite-core', 'entityculling', 'immediatelyfast', 'modernfix', 'dynamic-fps', 'moreculling', 'cloth-config', 'badoptimizations', 'krypton'],
+  fabric: ['sodium', 'lithium', 'ferrite-core', 'entityculling', 'immediatelyfast', 'modernfix', 'dynamic-fps', 'moreculling', 'cloth-config', 'badoptimizations', 'krypton', 'not-enough-fps'],
   quilt: ['sodium', 'lithium', 'ferrite-core', 'entityculling', 'immediatelyfast', 'modernfix', 'dynamic-fps', 'badoptimizations'],
   forge: ['embeddium', 'ferrite-core', 'entityculling', 'modernfix', 'immediatelyfast'],
   neoforge: ['sodium', 'ferrite-core', 'entityculling', 'modernfix', 'immediatelyfast'],
@@ -143,6 +143,88 @@ function remove(instanceId, file, type = 'mod') {
   writeMeta(inst, meta);
 }
 
+// ------------------------------------------------------------------ ВСТРОЕННЫЕ АКВА-ПАКИ
+// Кураторский список ресурс-паков — включается галочкой в клиенте (вкладка «Аква-паки»).
+const BUILTIN_PACKS = [
+  { slug: 'dramatic-skys',                title: 'Dramatic Skys',               desc: L('HD-небо с реалистичными облаками', 'HD skies with realistic clouds') },
+  { slug: 'faithful-32x',                 title: 'Faithful 32x',                desc: L('Чёткие текстуры в ванильном стиле (32x)', 'Crisp vanilla-style textures (32x)') },
+  { slug: 'faithful-64x',                 title: 'Faithful 64x',                desc: L('Ещё детальнее (64x)', 'Even more detailed (64x)') },
+  { slug: 'clear-lava-and-water',         title: 'Clear Lava and Water',        desc: L('Прозрачные лава и вода — лучше видно', 'Clear lava and water — better visibility') },
+  { slug: 'actually-3d-blocks-and-items', title: 'Actually 3D Blocks & Items',  desc: L('Объёмные блоки и предметы', '3D blocks and items') },
+  { slug: 'bare-bones',                   title: 'Bare Bones',                  desc: L('Чистый мультяшный стиль (как в трейлерах Mojang)', 'Clean cartoon style (Mojang-trailer look)') },
+];
+
+function optionsPath(inst) { return path.join(paths.instanceDir(inst.id), 'options.txt'); }
+function getEnabledPacks(inst) {
+  try {
+    const m = fs.readFileSync(optionsPath(inst), 'utf8').match(/^resourcePacks:(\[.*\])\s*$/m);
+    if (m) return JSON.parse(m[1]);
+  } catch {}
+  return null; // null = строки ещё нет
+}
+function setEnabledPacks(inst, arr) {
+  const p = optionsPath(inst);
+  const line = `resourcePacks:${JSON.stringify(arr)}`;
+  let txt = '';
+  try { txt = fs.readFileSync(p, 'utf8'); } catch {}
+  if (/^resourcePacks:.*$/m.test(txt)) txt = txt.replace(/^resourcePacks:.*$/m, line);
+  else txt += (txt && !txt.endsWith('\n') ? '\n' : '') + line + '\n';
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, txt);
+}
+
+async function resolvePackFile(inst, slug) {
+  const project = await getJson(`${MR}/project/${encodeURIComponent(slug)}`);
+  const params = new URLSearchParams({ game_versions: JSON.stringify([inst.mc]) });
+  const versions = await getJson(`${MR}/project/${project.id}/version?${params}`);
+  const version = versions.find((v) => v.version_type === 'release') || versions[0];
+  if (!version) throw new Error(L(`Нет версии для Minecraft ${inst.mc}`, `No version for Minecraft ${inst.mc}`));
+  const file = version.files.find((f) => f.primary) || version.files[0];
+  const dest = path.join(paths.instanceDir(inst.id), 'resourcepacks', file.filename);
+  if (!fs.existsSync(dest)) await download(file.url, dest);
+  return {
+    filename: file.filename,
+    entry: { source: 'modrinth', projectId: project.id, title: project.title, icon: project.icon_url, version: version.version_number, type: 'resourcepack', builtin: slug },
+  };
+}
+
+function listBuiltin(instanceId) {
+  const inst = instance(instanceId);
+  const dir = path.join(paths.instanceDir(inst.id), 'resourcepacks');
+  const meta = readMeta(inst);
+  return BUILTIN_PACKS.map((p) => {
+    const found = Object.entries(meta).find(([, m]) => m.builtin === p.slug);
+    const on = !!(found && fs.existsSync(path.join(dir, found[0])));
+    return { slug: p.slug, title: p.title, desc: p.desc, on };
+  });
+}
+
+async function toggleBuiltin(instanceId, slug, onLog) {
+  const inst = instance(instanceId);
+  const meta = readMeta(inst);
+  const dir = path.join(paths.instanceDir(inst.id), 'resourcepacks');
+  const found = Object.entries(meta).find(([, m]) => m.builtin === slug);
+  if (found) { // выключаем
+    const file = found[0];
+    fs.rmSync(path.join(dir, file), { force: true });
+    delete meta[file];
+    writeMeta(inst, meta);
+    const packs = getEnabledPacks(inst);
+    if (packs) setEnabledPacks(inst, packs.filter((e) => e !== `file/${file}`));
+    return { on: false };
+  }
+  // включаем
+  const { filename, entry } = await resolvePackFile(inst, slug);
+  meta[filename] = entry;
+  writeMeta(inst, meta);
+  const packs = getEnabledPacks(inst) || ['vanilla'];
+  const id = `file/${filename}`;
+  if (!packs.includes(id)) packs.push(id); // в конце = выше приоритет
+  setEnabledPacks(inst, packs);
+  onLog && onLog(L(`[Паки] Включён ${entry.title}`, `[Packs] Enabled ${entry.title}`));
+  return { on: true };
+}
+
 /** FPS-пак + Aqua Client — вызывается перед запуском. */
 async function prepareInstance(inst, onLog, onProgress) {
   const meta = readMeta(inst);
@@ -197,4 +279,4 @@ async function prepareInstance(inst, onLog, onProgress) {
   }
 }
 
-module.exports = { search, install, listInstalled, toggle, remove, prepareInstance, FOLDER };
+module.exports = { search, install, listInstalled, toggle, remove, prepareInstance, listBuiltin, toggleBuiltin, FOLDER };

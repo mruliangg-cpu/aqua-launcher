@@ -648,8 +648,34 @@ async function loadMods(reset) {
   if (!instId) { list.innerHTML = `<p class="empty">${t('create_profile_first')}</p>`; return; }
   MODS.source = 'modrinth'; // моды только с Modrinth
   $('#mods-search').style.display = MODS.tab === 'browse' ? '' : 'none';
+  $('#mods-type').style.display = MODS.tab === 'builtin' ? 'none' : '';
   if (reset) { MODS.offset = 0; list.innerHTML = '<div class="spinner"></div>'; }
   const token = ++MODS.token;
+  if (MODS.tab === 'builtin') {
+    more.hidden = true;
+    try {
+      const items = await aqua.builtinPacks(instId);
+      if (token !== MODS.token) return;
+      list.innerHTML = `<p class="note" style="margin:4px 2px 10px">${t('aqua_packs_hint')}</p>` + items.map((p, n) => `
+        <div class="mod glass" style="animation-delay:${Math.min(n, 12) * 30}ms" data-slug="${esc(p.slug)}">
+          <div class="noicon">🎨</div>
+          <div class="info"><h4>${esc(p.title)}</h4><p>${esc(p.desc)}</p></div>
+          <label class="check" style="margin:0"><input type="checkbox" ${p.on ? 'checked' : ''} data-bt><i></i></label>
+        </div>`).join('');
+      $$('.mod', list).forEach((row) => {
+        const slug = row.dataset.slug;
+        const cb = $('[data-bt]', row);
+        cb.onchange = async () => {
+          cb.disabled = true;
+          const r = await safe(() => aqua.toggleBuiltin(instId, slug));
+          cb.disabled = false;
+          if (r) { cb.checked = r.on; toast(r.on ? t('pack_on') : t('pack_off'), 'ok'); }
+          else cb.checked = !cb.checked;
+        };
+      });
+    } catch (e) { list.innerHTML = `<div class="empty"><span class="fish">🦀</span>${esc(e.message)}</div>`; }
+    return;
+  }
   if (MODS.tab === 'installed') {
     more.hidden = true;
     try {
