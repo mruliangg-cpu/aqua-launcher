@@ -7,6 +7,7 @@ public enum Category {
     MOVEMENT("Движение", "➤"),
     COSMETIC("Косметика", "✿"),
     MISC("Разное", "✦"),
+    CONTENT("Паки", "🎨"),
     PERFORMANCE("FPS", "⚡");
 
     public final String title, icon;

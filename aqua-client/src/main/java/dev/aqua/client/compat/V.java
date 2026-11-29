@@ -109,6 +109,27 @@ public final class V {
         //#endif
     }
 
+    /** Все найденные ресурс-паки (пересканировав папку). */
+    public static java.util.List<ResourcePackProfile> packProfiles() {
+        var rpm = MinecraftClient.getInstance().getResourcePackManager();
+        rpm.scanPacks();
+        return new java.util.ArrayList<>(rpm.getProfiles());
+    }
+
+    /** ID включённых сейчас ресурс-паков. */
+    public static java.util.List<String> enabledPackIds() {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        for (ResourcePackProfile p : MinecraftClient.getInstance().getResourcePackManager().getEnabledProfiles()) l.add(packId(p));
+        return l;
+    }
+
+    /** Применить набор включённых паков и перезагрузить ресурсы. */
+    public static void applyPacks(java.util.List<String> ids) {
+        var mc = MinecraftClient.getInstance();
+        mc.getResourcePackManager().setEnabledProfiles(ids);
+        mc.reloadResources();
+    }
+
     public static String effectName(StatusEffectInstance e) {
         //#if MC >= 1.20.5
         return e.getEffectType().value().getName().getString();

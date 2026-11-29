@@ -128,6 +128,7 @@ public final class ModuleManager {
         add(new SmallHands(), false);
         add(new GlowingItems(), false);
         add(new HealthTags(), false);
+        add(new ResourcePacksMenu(), false);
         add(new Snaplook(), true);
         add(new TntTimer(), true);
         add(new SimpleToggles.HideBossbar(), false);
