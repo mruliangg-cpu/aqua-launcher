@@ -320,9 +320,32 @@ async function prepareInstance(inst, onLog, onProgress) {
     const need = !fs.existsSync(target) || fs.statSync(target).size !== fs.statSync(source).size;
     if (need) fs.copyFileSync(source, target);
     onLog && onLog(L('[Aqua] Aqua Client подключён — в игре нажмите правый Shift', '[Aqua] Aqua Client enabled — press Right Shift in game'));
-  } else if (fs.existsSync(target)) {
-    fs.rmSync(target, { force: true });
+  } else {
+    if (inst.loader === 'fabric') onLog && onLog(L(`[Aqua] Нет сборки Aqua Client для ${inst.mc} — обнови лаунчер (можно добавить вручную через Edit профиля)`, `[Aqua] No Aqua Client build for ${inst.mc} — update the launcher (or add it via profile Edit)`));
+    if (fs.existsSync(target)) fs.rmSync(target, { force: true });
   }
 }
 
-module.exports = { search, install, listInstalled, toggle, remove, prepareInstance, listBuiltin, toggleBuiltin, FOLDER };
+// Принудительно (пере)установить Aqua Client в профиль — для кнопки в Edit.
+async function addAquaClient(instanceId, onLog) {
+  const inst = instance(instanceId);
+  if (!inst) throw new Error(L('Профиль не найден', 'Profile not found'));
+  if (inst.loader !== 'fabric') throw new Error(L('Aqua Client работает только на Fabric', 'Aqua Client requires Fabric'));
+  const ac = require('./aquaclient');
+  const source = ac.jarFor(inst.mc);
+  if (!source) throw new Error(L(`Нет сборки Aqua Client для ${inst.mc} — обнови лаунчер`, `No Aqua Client build for ${inst.mc} — update the launcher`));
+  const modsDir = path.join(paths.instanceDir(inst.id), 'mods');
+  fs.mkdirSync(modsDir, { recursive: true });
+  try { for (const f of fs.readdirSync(modsDir)) if (/^aqua-client-.*\.jar$/.test(f)) fs.rmSync(path.join(modsDir, f), { force: true }); } catch {}
+  fs.copyFileSync(source, path.join(modsDir, `aqua-client-${inst.mc}.jar`));
+  onLog && onLog(L('[Aqua] Aqua Client добавлен в профиль', '[Aqua] Aqua Client added to profile'));
+  try {
+    const meta = readMeta(inst);
+    const project = await getJson(`${MR}/project/fabric-api`);
+    await installModrinth(inst, project.id, 'mod', meta, new Set(), [], onLog, false);
+    writeMeta(inst, meta);
+  } catch (e) { onLog && onLog(`[Aqua] fabric-api: ${e.message}`); }
+  return { ok: true, mc: inst.mc };
+}
+
+module.exports = { search, install, listInstalled, toggle, remove, prepareInstance, listBuiltin, toggleBuiltin, addAquaClient, FOLDER };

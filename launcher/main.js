@@ -282,6 +282,7 @@ app.whenReady().then(() => {
   handle('mods:remove', (id, file, type) => mods.remove(id, file, type));
   handle('mods:builtin-list', (id) => mods.listBuiltin(id));
   handle('mods:builtin-toggle', (id, slug) => mods.toggleBuiltin(id, slug, (line) => send('game:log', line)));
+  handle('mods:add-aquaclient', (id) => mods.addAquaClient(id, (line) => send('game:log', line)));
 });
 
 app.on('window-all-closed', () => app.quit());

@@ -73,4 +73,5 @@ contextBridge.exposeInMainWorld('aqua', {
   removeMod: (id, file, type) => call('mods:remove', id, file, type),
   builtinPacks: (id) => call('mods:builtin-list', id),
   toggleBuiltin: (id, slug) => call('mods:builtin-toggle', id, slug),
+  addAquaClient: (id) => call('mods:add-aquaclient', id),
 });

@@ -515,6 +515,7 @@ async function instanceModal(inst) {
         <label class="check"><input type="checkbox" id="i-fps"><i></i>${t('fps_boost')}</label>
         <label class="check"><input type="checkbox" id="i-ender"><i></i>${t('ender_toggle')}</label>
         <p class="note" id="i-ender-note"></p>
+        ${inst ? `<button class="btn ghost" id="i-readd" style="margin-top:6px">${t('readd_aqua')}</button>` : ''}
         <label class="field" style="margin-top:12px"><span>${t('ram_for')}</span><input class="input" id="i-ram" type="number" min="1024" step="256" placeholder="${S.settings.ramMax}"></label>
       </div>
       <div>
@@ -541,6 +542,17 @@ async function instanceModal(inst) {
   const drawIcons = () => $$('#i-icons button', el).forEach((b) => b.classList.toggle('on', b.dataset.ic === d.icon));
   $$('#i-icons button', el).forEach((b) => b.onclick = () => { d.icon = b.dataset.ic; drawIcons(); });
   drawIcons();
+
+  const readd = $('#i-readd', el);
+  if (readd && inst) readd.onclick = async () => {
+    readd.disabled = true;
+    const old = readd.textContent;
+    readd.textContent = t('adding');
+    const r = await safe(() => aqua.addAquaClient(inst.id));
+    readd.disabled = false;
+    readd.textContent = old;
+    if (r) toast(t('aqua_added'), 'ok');
+  };
 
   let lvToken = 0;
   const updateLoader = async () => {
