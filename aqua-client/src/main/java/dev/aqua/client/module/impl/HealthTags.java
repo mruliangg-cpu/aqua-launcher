@@ -6,7 +6,6 @@ import dev.aqua.client.setting.BoolSetting;
 import dev.aqua.client.setting.ColorSetting;
 import dev.aqua.client.setting.ModeSetting;
 import dev.aqua.client.setting.NumberSetting;
-import dev.aqua.client.util.ColorUtil;
 import dev.aqua.client.util.WorldText;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
@@ -17,12 +16,10 @@ import net.minecraft.util.math.Vec3d;
 /** Индикатор здоровья: сердечки/число HP над игроками и мобами. */
 public class HealthTags extends Module {
     private final ModeSetting mode = add(new ModeSetting("Вид", "Сердце + число", "Сердце + число", "Только число", "Сердечки"));
-    private final BoolSetting byHealth = add(new BoolSetting("Цвет по здоровью", true));
-    private final ColorSetting color = add(new ColorSetting("Цвет", 0xFF3EE6FF)); // свой цвет (RGB/радуга), если «Цвет по здоровью» выключен
-    private final BoolSetting walls = add(new BoolSetting("Через стены", false));
+    private final ColorSetting color = add(new ColorSetting("Цвет", 0xFF3EE6FF)); // цвет текста (RGB/хрома)
     private final BoolSetting players = add(new BoolSetting("Игроки", true));
     private final BoolSetting mobs = add(new BoolSetting("Мобы", true));
-    private final NumberSetting range = add(new NumberSetting("Дистанция", 48, 8, 128, 1, "м"));
+    private final NumberSetting range = add(new NumberSetting("Дистанция", 12, 1, 12, 1, "м"));
 
     public HealthTags() { super("Health Tags", "Сердца и HP над игроками и мобами", Category.RENDER); }
 
@@ -40,8 +37,7 @@ public class HealthTags extends Module {
             if (mx <= 0) continue;
             if (e.squaredDistanceTo(mc.player) > max * max) continue;
 
-            float frac = Math.max(0, Math.min(1, hp / mx));
-            int col = byHealth.isOn() ? ColorUtil.lerp(0xFFFF3B3B, 0xFF5CFF7A, frac) : color.color();
+            int col = color.color();
             int shown = (int) Math.ceil(hp);
             String text;
             if (mode.is("Только число")) text = shown + "";
@@ -53,7 +49,7 @@ public class HealthTags extends Module {
             } else text = "❤ " + shown;
 
             Vec3d p = e.getLerpedPos(ctx.tickDelta()).add(0, e.getHeight() + (isPlayer ? 0.85 : 0.55), 0);
-            WorldText.label(ctx, p, text, col, 1.0f, walls.isOn());
+            WorldText.label(ctx, p, text, col, 1.0f, false); // никогда не сквозь стены
             any = true;
         }
         if (any) WorldText.flush(ctx);
