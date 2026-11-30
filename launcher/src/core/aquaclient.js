@@ -45,9 +45,7 @@ function supported() {
 }
 function jarFor(mc) {
   const p = path.join(clientsDir(), `aqua-client-${mc}.jar`);
-  if (fs.existsSync(p)) return p;
-  if (mc === '1.21.1' || mc === '1.21') { const st = status(); if (st.ready) return st.jar; }
-  return null;
+  return fs.existsSync(p) ? p : null; // только готовые сборки; локальную сборку из исходников не используем (многоверсийный исходник так не собирается)
 }
 
 function status() {

@@ -291,7 +291,7 @@ async function prepareInstance(inst, onLog, onProgress) {
   const want = [];
   if (inst.fpsBoost !== false && FPS_PACK[inst.loader]) want.push(...FPS_PACK[inst.loader]); // по умолчанию включено во всех профилях
   const ac = require('./aquaclient');
-  const ender = inst.loader === 'fabric' && (!!ac.jarFor(inst.mc) || ['1.21', '1.21.1'].includes(inst.mc)); // Aqua Client всегда установлен
+  const ender = inst.loader === 'fabric' && !!ac.jarFor(inst.mc); // Aqua Client: только если есть готовая сборка под версию
   if (ender) want.push('fabric-api');
   const key = `${inst.mc}|${inst.loader}|${want.join(',')}`;
   if (want.length && inst.preparedFor !== key) {
@@ -315,7 +315,7 @@ async function prepareInstance(inst, onLog, onProgress) {
   fs.rmSync(path.join(modsDir, 'ender-client-1.21.1.jar'), { force: true }); // старое имя мода
   try { for (const f of fs.readdirSync(modsDir)) if (/^aqua-client-.*\.jar$/.test(f) && path.join(modsDir, f) !== target) fs.rmSync(path.join(modsDir, f), { force: true }); } catch {}
   if (ender) {
-    const source = ac.jarFor(inst.mc) || await ac.ensureJar(onLog, onProgress);
+    const source = ac.jarFor(inst.mc);
     fs.mkdirSync(modsDir, { recursive: true });
     const need = !fs.existsSync(target) || fs.statSync(target).size !== fs.statSync(source).size;
     if (need) fs.copyFileSync(source, target);
