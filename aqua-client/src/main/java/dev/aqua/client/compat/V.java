@@ -101,6 +101,15 @@ public final class V {
         //#endif
     }
 
+    /** На 1.21.11 формат вершин линий требует lineWidth; на старых — ничего не делаем. */
+    public static VertexConsumer lineWidth(VertexConsumer vc, float w) {
+        //#if MC >= 1.21.11
+        return vc.lineWidth(w);
+        //#else
+        return vc;
+        //#endif
+    }
+
     public static String packId(ResourcePackProfile p) {
         //#if MC >= 1.20.5
         return p.getId();
