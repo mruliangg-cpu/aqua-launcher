@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.ulian.aquasession.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ClientConnectionMixin",
+    "PacketApplyBatcherMixin",
+    "PacketApplyEntryMixin",
+    "MinecraftClientMixin",
+    "KeyboardInputMixin",
+    "EntityMixin",
+    "BossBarHudAccessor",
+    "PlayerListS2CPacketAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

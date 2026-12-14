@@ -13,11 +13,22 @@
   "entrypoints": {
     "client": [
       "dev.aqua.client.AquaClient"
+      //#if MC >= 1.21.11
+      ,"dev.ulian.aquasession.AquaSession"
+      //#endif
     ]
   },
   "mixins": [
     "aquaclient.mixins.json"
+    //#if MC >= 1.21.11
+    ,"aquasession.mixins.json"
+    //#endif
   ],
+  //#if MC >= 1.21.11
+  "jars": [
+    { "file": "META-INF/jars/aqua-builder.jar" }
+  ],
+  //#endif
   "depends": {
     "fabricloader": ">=0.16.0",
     "minecraft": "${minecraft_version}",

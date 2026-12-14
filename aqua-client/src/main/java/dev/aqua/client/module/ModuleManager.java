@@ -139,6 +139,9 @@ public final class ModuleManager {
         // ---------- Косметика ----------
         add(new Cosmetics(), true);
         add(new AquaNetwork(), true);
+        //#if MC >= 1.21.11
+        add(new SessionModule(), false);
+        //#endif
 
         // ---------- Движение / Разное / FPS ----------
         add(new ToggleSprint(), false);

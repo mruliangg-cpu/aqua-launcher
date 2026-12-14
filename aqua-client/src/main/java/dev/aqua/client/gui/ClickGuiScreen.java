@@ -61,6 +61,11 @@ public class ClickGuiScreen extends Screen {
     private KeySetting bindingKeySetting;
     private DoubleConsumer activeDrag;
     private String search = "";
+    // ---- вкладка Codes / доступ к Aqua Bot ----
+    private boolean showCodes;                 // открыта вкладка Codes
+    private boolean botUnlocked;               // код "bot" введён в этом открытии меню (при переоткрытии снова скрыто)
+    private boolean bindingBotKey;             // ждём нажатие клавиши для горячей клавиши меню бота
+    private final StringSetting codeBuffer = new StringSetting("code", "", 16);
 
     public ClickGuiScreen() { this(null); }
 
@@ -130,7 +135,8 @@ public class ClickGuiScreen extends Screen {
         Module tipBefore = tipModule;
         tipModule = null;
         if (p < 0.999f) {
-            if (showProfiles) renderProfiles(ctx, mouseX, mouseY, cx - p * 40, cy, cw, ch, 1 - p);
+            if (showCodes) renderCodes(ctx, mouseX, mouseY, cx - p * 40, cy, cw, ch, 1 - p);
+            else if (showProfiles) renderProfiles(ctx, mouseX, mouseY, cx - p * 40, cy, cw, ch, 1 - p);
             else renderGrid(ctx, mouseX, mouseY, cx - p * 40, cy, cw, ch, 1 - p);
         }
         if (tipModule != tipBefore) tipTime = 0;
@@ -231,6 +237,7 @@ public class ClickGuiScreen extends Screen {
                 category = target;
                 lastCategory = target;
                 showProfiles = false;
+                showCodes = false;
                 editingString = null;
                 settingsModule = null;
                 expandedColor = null;
@@ -247,19 +254,33 @@ public class ClickGuiScreen extends Screen {
         Render2D.rect(ctx, fx - 3, fy - 1, 3, 6, f(0xFFE87430));
         Render2D.rect(ctx, fx + 6, fy + 1, 1, 1, f(0xFF10202A));
 
-        // нижние кнопки: Сборки и Редактор HUD (в ряд)
-        float by = y0 + H - 34, bh = 24, half = (SIDEBAR - 16 - 6) / 2f, lx = x0 + 8, rx = lx + half + 6;
-        boolean phov = Render2D.hover(mx, my, lx, by, half, bh);
+        // нижние кнопки: Сборки, HUD и (если встроен бот) Codes
+        float by = y0 + H - 34, bh = 24;
+        boolean codesBtn = dev.aqua.client.util.BotAccess.botPresent();
+        int n = codesBtn ? 3 : 2;
+        float gapB = 6, seg = (SIDEBAR - 16 - gapB * (n - 1)) / n, bx0 = x0 + 8;
+        // Сборки
+        boolean phov = Render2D.hover(mx, my, bx0, by, seg, bh);
         Anim ph = anim("profbtn", phov || showProfiles ? 1 : 0, 14);
-        Render2D.roundRect(ctx, lx, by, half, bh, 5, f(ColorUtil.lerp(Theme.ACCENT_DARK, Theme.ACCENT, ph.get())));
-        Render2D.centered(ctx, Lang.tr("Сборки"), lx + half / 2, by + 8, t(0xFFFFFFFF));
-        hit(lx, by, half, bh, b -> { showProfiles = !showProfiles; settingsModule = null; editingString = null; profileCommit = null; renameTarget = null; scrollTarget = 0; });
-
-        boolean hov = Render2D.hover(mx, my, rx, by, half, bh);
+        Render2D.roundRect(ctx, bx0, by, seg, bh, 5, f(ColorUtil.lerp(Theme.ACCENT_DARK, Theme.ACCENT, ph.get())));
+        Render2D.centered(ctx, Lang.tr("Сборки"), bx0 + seg / 2, by + 8, t(0xFFFFFFFF));
+        hit(bx0, by, seg, bh, b -> { showProfiles = !showProfiles; showCodes = false; settingsModule = null; editingString = null; profileCommit = null; renameTarget = null; scrollTarget = 0; });
+        // HUD
+        float hx = bx0 + seg + gapB;
+        boolean hov = Render2D.hover(mx, my, hx, by, seg, bh);
         Anim h = anim("hudbtn", hov ? 1 : 0, 14);
-        Render2D.roundRect(ctx, rx, by, half, bh, 5, f(ColorUtil.lerp(Theme.ACCENT_DARK, Theme.ACCENT, h.get())));
-        Render2D.centered(ctx, Lang.tr("HUD"), rx + half / 2, by + 8, t(0xFFFFFFFF));
-        hit(rx, by, half, bh, b -> { if (client != null) client.setScreen(new HudEditorScreen()); });
+        Render2D.roundRect(ctx, hx, by, seg, bh, 5, f(ColorUtil.lerp(Theme.ACCENT_DARK, Theme.ACCENT, h.get())));
+        Render2D.centered(ctx, Lang.tr("HUD"), hx + seg / 2, by + 8, t(0xFFFFFFFF));
+        hit(hx, by, seg, bh, b -> { if (client != null) client.setScreen(new HudEditorScreen()); });
+        // Codes (только если бот встроен)
+        if (codesBtn) {
+            float ccx = hx + seg + gapB;
+            boolean chov = Render2D.hover(mx, my, ccx, by, seg, bh);
+            Anim ch = anim("codesbtn", chov || showCodes ? 1 : 0, 14);
+            Render2D.roundRect(ctx, ccx, by, seg, bh, 5, f(ColorUtil.lerp(Theme.ACCENT_DARK, Theme.ACCENT, ch.get())));
+            Render2D.centered(ctx, "Codes", ccx + seg / 2, by + 8, t(0xFFFFFFFF));
+            hit(ccx, by, seg, bh, b -> { showCodes = !showCodes; showProfiles = false; settingsModule = null; editingString = null; expandedColor = null; search = ""; scrollTarget = 0; });
+        }
     }
 
     private void renderHeader(DrawContext ctx, int mx, int my, float cx, float y0, float cw) {
@@ -271,6 +292,9 @@ public class ClickGuiScreen extends Screen {
             ctx.drawText(textRenderer, Lang.tr("‹ Назад"), (int) cx + 8, (int) hy + 1, t(Theme.TEXT), false);
             hit(cx, hy - 3, 62, 16, b -> closeSettings());
             Render2D.textScaled(ctx, settingsModule.getName(), cx + 72, hy - 1, 1.25f, t(Theme.TEXT), true);
+        } else if (showCodes) {
+            Render2D.textScaled(ctx, "Codes", cx, hy - 1, 1.25f, t(Theme.TEXT), true);
+            return;
         } else {
             String title = showProfiles ? Lang.tr("Сборки") : category == null ? Lang.tr("Все модули") : Lang.tr(category.title);
             if (!search.isEmpty() && !showProfiles) title = Lang.tr("Поиск");
@@ -385,6 +409,66 @@ public class ClickGuiScreen extends Screen {
             }
             final float cardMidX = cx + cardW / 2, cardMidY = top + CARD_H / 2;
             if (inView) hit(cx, top, cardW, CARD_H - 24, b -> { if (b == 1 && hasSettings) openSettings(m); else toggleFx(m, cardMidX, cardMidY); });
+        }
+    }
+
+    // ===================================================================== CODES PAGE
+    /** Вкладка Codes: вводишь код (по-английски) и Enter. Код "bot" открывает вкладку/меню Aqua Bot.
+     *  Код не сохраняется — при переоткрытии меню вводить заново. После первого ввода можно забиндить клавишу. */
+    private void renderCodes(DrawContext ctx, int mx, int my, float x, float y, float w, float h, float a) {
+        float sc = scroll.get(), yy = y - sc;
+        Render2D.textScaled(ctx, Lang.tr("Введи код по-английски и нажми Enter. Код не сохраняется — вводи заново при каждом открытии меню."), x, yy, 0.8f, t2(Theme.SUB, a), false);
+        yy += 20;
+
+        // поле ввода кода
+        boolean editing = editingString == codeBuffer;
+        float fw = Math.min(200, w * 0.55f);
+        Render2D.roundRect(ctx, x, yy, fw, 20, 5, f2(editing ? 0xFF0E4664 : 0xFF0E3350, a));
+        Render2D.roundOutline(ctx, x, yy, fw, 20, 5, f2(editing ? Theme.ACCENT : Theme.BORDER, a));
+        boolean cur = editing && (System.currentTimeMillis() / 500) % 2 == 0;
+        String shown = codeBuffer.get().isEmpty() && !editing ? Lang.tr("код...") : codeBuffer.get();
+        ctx.drawText(textRenderer, shown + (cur ? "_" : ""), (int) x + 6, (int) yy + 6, t2(codeBuffer.get().isEmpty() && !editing ? 0xFF5A88A0 : Theme.TEXT, a), false);
+        hit(x, yy, fw, 20, b -> { editingString = editing ? null : codeBuffer; bindingKeySetting = null; bindingBotKey = false; });
+        button(ctx, mx, my, x + fw + 8, yy + 2, 64, Lang.tr("Ввод"), a, true, this::submitCode);
+        yy += 30;
+
+        if (botUnlocked) {
+            Render2D.textScaled(ctx, Lang.tr("✓ Код принят. Вкладка Бот разблокирована."), x, yy, 0.82f, t2(Theme.ON, a), false);
+            yy += 18;
+            // кнопка открыть меню бота
+            boolean oh = Render2D.hover(mx, my, x, yy, Math.min(210, w * 0.65f), 22);
+            float ow = Math.min(210, w * 0.65f);
+            Render2D.roundRect(ctx, x, yy, ow, 22, 6, f2(ColorUtil.lerp(Theme.ACCENT_DARK, Theme.ACCENT, oh ? 1 : 0), a));
+            Render2D.centered(ctx, Lang.tr("Открыть меню Aqua Bot"), x + ow / 2, yy + 7, t2(0xFFFFFFFF, a));
+            hit(x, yy, ow, 22, b -> { if (client != null) dev.aqua.client.util.BotAccess.openBotMenu(client); });
+            yy += 30;
+            // бинд клавиши меню бота
+            rowFrame(ctx, x, yy, w, a);
+            ctx.drawText(textRenderer, Lang.tr("Клавиша меню бота"), (int) x + 8, (int) yy + 8, t2(Theme.TEXT, a), false);
+            String key = bindingBotKey ? Lang.tr("Нажмите клавишу...") : Keys.name(dev.aqua.client.util.BotAccess.key);
+            float kw = Math.max(60, textRenderer.getWidth(key) + 16), kx = x + w - kw - 8;
+            boolean kh = Render2D.hover(mx, my, kx, yy + 4, kw, 16);
+            Render2D.roundRect(ctx, kx, yy + 4, kw, 16, 4, f2(bindingBotKey ? Theme.ACCENT_DARK : (kh ? Theme.CARD_HOVER : 0xFF0E3350), a));
+            Render2D.centered(ctx, key, kx + kw / 2, yy + 8, t2(Theme.TEXT, a));
+            hit(kx, yy + 4, kw, 16, b -> { bindingBotKey = !bindingBotKey; editingString = null; bindingKeySetting = null; });
+            yy += 26;
+            Render2D.textScaled(ctx, Lang.tr("Нажми сюда, потом клавишу. Эта клавиша открывает/закрывает меню бота."), x, yy, 0.76f, t2(Theme.SUB, a), false);
+            yy += 14;
+        }
+        contentHeight = Math.max(0, yy + sc - y + 6);
+    }
+
+    private void submitCode() {
+        String code = codeBuffer.get().trim().toLowerCase(Locale.ROOT);
+        codeBuffer.set("");
+        editingString = null;
+        if (code.equals("bot")) {
+            botUnlocked = true;
+            dev.aqua.client.util.BotAccess.everUnlocked = true;
+            ConfigManager.save();
+            scrollTarget = 0;
+        } else if (!code.isEmpty()) {
+            toast(Lang.tr("Неверный код"));
         }
     }
 
@@ -799,6 +883,12 @@ public class ClickGuiScreen extends Screen {
             ConfigManager.save();
             return true;
         }
+        if (bindingBotKey && button >= 2) {
+            dev.aqua.client.util.BotAccess.key = Keys.MOUSE + button;
+            bindingBotKey = false;
+            ConfigManager.save();
+            return true;
+        }
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (!Render2D.hover(mx, my, h.x, h.y, h.w, h.h)) continue;
@@ -842,6 +932,12 @@ public class ClickGuiScreen extends Screen {
             ConfigManager.save();
             return true;
         }
+        if (bindingBotKey) {
+            dev.aqua.client.util.BotAccess.key = (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_BACKSPACE || keyCode == GLFW.GLFW_KEY_DELETE) ? -1 : keyCode;
+            bindingBotKey = false;
+            ConfigManager.save();
+            return true;
+        }
         if (editingString != null) {
             String v = editingString.get();
             if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !v.isEmpty()) editingString.set(v.substring(0, v.length() - 1));
@@ -849,8 +945,10 @@ public class ClickGuiScreen extends Screen {
                 boolean ok = keyCode != GLFW.GLFW_KEY_ESCAPE;
                 Runnable c = profileCommit;
                 boolean wasProfile = editingString == profileBuffer;
+                boolean wasCode = editingString == codeBuffer;
                 editingString = null; profileCommit = null; renameTarget = null;
-                if (wasProfile) { if (ok && c != null) c.run(); }
+                if (wasCode) { if (ok) submitCode(); }
+                else if (wasProfile) { if (ok && c != null) c.run(); }
                 else ConfigManager.save();
             }
             else if (keyCode == GLFW.GLFW_KEY_V && (modifiers & GLFW.GLFW_MOD_CONTROL) != 0 && client != null) editingString.set(v + client.keyboard.getClipboard());
@@ -882,7 +980,7 @@ public class ClickGuiScreen extends Screen {
             if (!Character.isISOControl(chr)) editingString.set(editingString.get() + chr);
             return true;
         }
-        if (bindingModule == null && settingsModule == null && search.length() < 24 && !Character.isISOControl(chr)) {
+        if (bindingModule == null && !bindingBotKey && settingsModule == null && !showCodes && !showProfiles && search.length() < 24 && !Character.isISOControl(chr)) {
             search += chr;
             scrollTarget = 0;
             return true;

@@ -89,6 +89,7 @@ public class AquaClient implements ClientModInitializer {
         if (dev.aqua.client.util.SelfTest.enabled()) ClientTickEvents.END_CLIENT_TICK.register(dev.aqua.client.util.SelfTest::onTick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (MENU.wasPressed()) client.setScreen(new ClickGuiScreen());
+            dev.aqua.client.util.BotAccess.tick(client);
             ModuleManager.tick(client);
             dev.aqua.client.module.impl.Cosmetics.pollAccountLoadout();
             dev.aqua.client.module.impl.ExtraModules.tick();

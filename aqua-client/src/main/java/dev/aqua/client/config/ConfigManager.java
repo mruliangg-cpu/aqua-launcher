@@ -30,6 +30,8 @@ public final class ConfigManager {
             JsonObject root = GSON.fromJson(r, JsonObject.class);
             if (root == null) return;
             if (root.has("lang")) dev.aqua.client.util.Lang.setLang(root.get("lang").getAsInt());
+            if (root.has("botUnlockedEver")) dev.aqua.client.util.BotAccess.everUnlocked = root.get("botUnlockedEver").getAsBoolean();
+            if (root.has("botKey")) dev.aqua.client.util.BotAccess.key = root.get("botKey").getAsInt();
             if (!root.has("modules")) return;
             applyModules(root.getAsJsonObject("modules"));
         } catch (Exception e) {
@@ -89,6 +91,8 @@ public final class ConfigManager {
         JsonObject root = new JsonObject();
         root.addProperty("version", 1);
         root.addProperty("lang", dev.aqua.client.util.Lang.getLang());
+        root.addProperty("botUnlockedEver", dev.aqua.client.util.BotAccess.everUnlocked);
+        root.addProperty("botKey", dev.aqua.client.util.BotAccess.key);
         root.add("modules", snapshotModules());
         try {
             Files.createDirectories(FILE.getParent());

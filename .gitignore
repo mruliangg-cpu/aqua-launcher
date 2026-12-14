@@ -6,3 +6,5 @@ aqua-client/.gradle/
 aqua-client/run/
 aqua-client/javac.*.args
 *.part
+build-1*/
+launcher/resources/aqua-client-*.jar
