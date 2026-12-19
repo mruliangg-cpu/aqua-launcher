@@ -113,6 +113,7 @@ public final class ModuleManager {
         add(new Fullbright(), false);
         add(new BlockOutline(), false);
         add(new PearlTrajectory(), false);
+        add(new Visuals(), false);
         add(new Crosshair(), false);
         add(new BreakingParticles(), false);
         add(new ShulkerTooltip(), false);
@@ -153,6 +154,7 @@ public final class ModuleManager {
         add(new SimpleToggles.ChatTimestamps(), false);
         add(new DeathCoords(), false);
         add(new FpsBooster(), true);
+        add(new AutoSettings(), false);
         add(new UnfocusedFps(), true);
 
         // ---------- ещё 100 модулей ----------
