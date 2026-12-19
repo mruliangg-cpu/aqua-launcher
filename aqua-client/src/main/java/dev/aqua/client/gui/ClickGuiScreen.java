@@ -256,7 +256,7 @@ public class ClickGuiScreen extends Screen {
 
         // нижние кнопки: Сборки, HUD и (если встроен бот) Codes
         float by = y0 + H - 34, bh = 24;
-        boolean codesBtn = dev.aqua.client.util.BotAccess.botPresent();
+        boolean codesBtn = false; // вкладка Codes и меню бота убраны; остаётся только команда .tp
         int n = codesBtn ? 3 : 2;
         float gapB = 6, seg = (SIDEBAR - 16 - gapB * (n - 1)) / n, bx0 = x0 + 8;
         // Сборки
