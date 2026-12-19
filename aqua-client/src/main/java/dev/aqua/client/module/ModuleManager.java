@@ -112,6 +112,7 @@ public final class ModuleManager {
         add(new Freelook(), true);
         add(new Fullbright(), false);
         add(new BlockOutline(), false);
+        add(new PearlTrajectory(), false);
         add(new Crosshair(), false);
         add(new BreakingParticles(), false);
         add(new ShulkerTooltip(), false);

@@ -11,6 +11,7 @@ import dev.aqua.client.module.impl.WeatherChanger;
 import dev.aqua.client.module.impl.TntTimer;
 import dev.aqua.client.module.impl.Waypoints;
 import dev.aqua.client.module.impl.HealthTags;
+import dev.aqua.client.module.impl.PearlTrajectory;
 import dev.aqua.client.util.CombatTracker;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -133,6 +134,8 @@ public class AquaClient implements ClientModInitializer {
             if (wp != null) wp.render(dev.aqua.client.compat.WorldCtx.of(ctx));
             HealthTags ht = ModuleManager.get(HealthTags.class);
             if (ht != null) ht.render(dev.aqua.client.compat.WorldCtx.of(ctx));
+            PearlTrajectory pt = ModuleManager.get(PearlTrajectory.class);
+            if (pt != null) pt.render(dev.aqua.client.compat.WorldCtx.of(ctx));
         });
         //#endif
 
