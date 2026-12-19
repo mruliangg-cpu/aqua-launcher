@@ -17,6 +17,11 @@ import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.item.Item;
 import net.minecraft.particle.ParticleEffect;
+//#if MC >= 1.21.9
+import net.minecraft.client.session.Session;
+//#else
+import net.minecraft.client.util.Session;
+//#endif
 
 /**
  * Слой совместимости Aqua Client: всё, что отличается между версиями Minecraft, собрано здесь.
@@ -45,6 +50,27 @@ public final class V {
         //#else
         return g.getName();
         //#endif
+    }
+
+    /** Сменить сессию на пиратский (offline) аккаунт по нику. Применяется при следующем входе на сервер. */
+    public static boolean setOfflineSession(String name) {
+        try {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            java.util.UUID uuid = java.util.UUID.nameUUIDFromBytes(
+                ("OfflinePlayer:" + name).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            //#if MC >= 1.21.9
+            Session s = new Session(name, uuid, "0",
+                java.util.Optional.empty(), java.util.Optional.empty());
+            //#else
+            Session s = new Session(name, uuid.toString(), "0",
+                java.util.Optional.empty(), java.util.Optional.empty(),
+                Session.AccountType.LEGACY);
+            //#endif
+            ((dev.aqua.client.mixin.MinecraftClientAccessor) (Object) mc).aqua$setSession(s);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
     }
     public static net.minecraft.util.math.Vec3d pos(net.minecraft.entity.Entity e) {
         //#if MC >= 1.21.9

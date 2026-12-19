@@ -20,6 +20,7 @@
     "InGameHudMixin",
     "InGameOverlayRendererMixin",
     "LivingEntityRendererMixin",
+    "MinecraftClientAccessor",
     "MouseMixin",
     "NetworkHandlerMixin",
     "PlayerEntityRendererMixin",
