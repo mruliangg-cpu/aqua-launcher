@@ -106,6 +106,9 @@ public class AquaClient implements ClientModInitializer {
             if (screen instanceof net.minecraft.client.gui.screen.ingame.HandledScreen<?>) {
                 net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterRender(screen).register((scr, dc, mx, my, td) ->
                         dev.aqua.client.module.impl.FastTransfer.frame((net.minecraft.client.gui.screen.ingame.HandledScreen<?>) scr, mx, my));
+                dev.aqua.client.module.impl.AuctionHelper.init((net.minecraft.client.gui.screen.ingame.HandledScreen<?>) screen);
+                net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterRender(screen).register((scr, dc, mx, my, td) ->
+                        dev.aqua.client.module.impl.AuctionHelper.render((net.minecraft.client.gui.screen.ingame.HandledScreen<?>) scr, dc, mx, my));
             }
             if (screen instanceof net.minecraft.client.gui.screen.DeathScreen) {
                 dev.aqua.client.module.impl.DeathAnimations.onDeath();
