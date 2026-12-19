@@ -1,8 +1,9 @@
-/* Автообновление Aqua Launcher (как в Lunar Client).
-   Пока лаунчер открыт, он сам проверяет GitHub Releases (при запуске, каждые 10 минут и при возврате в окно),
-   показывает «Доступно обновление», скачивает его и перезапускается уже новой версией.
-   • Установленная версия (Setup) — через electron-updater (NSIS, дифф-загрузка по blockmap).
-   • Переносная версия (Portable) — своя загрузка нового .exe и замена файла после закрытия. */
+/* Автообновление Aqua Launcher.
+   Пока лаунчер открыт, он проверяет GitHub Releases (при запуске, каждые 10 минут и при возврате в окно).
+   Когда есть новая версия — показывает «Доступно обновление». По нажатию «Обновить» лаунчер
+   СКАЧИВАЕТ установщик новой версии и ЗАПУСКАЕТ его: установщик (NSIS oneClick) закрывает старую версию,
+   удаляет её, ставит новую и сам перезапускает лаунчер. Так обновление закрепляется всегда,
+   а не только на один запуск. */
 const { app, shell, net } = require('electron');
 const fs = require('fs');
 const os = require('os');
@@ -26,84 +27,111 @@ function init(send, enabled) {
   const emit = (patch) => { Object.assign(state, patch); send('update', { ...state }); };
   if (!app.isPackaged) return { state, check: async () => state, install: () => {}, page: () => shell.openExternal(RELEASES), focus: () => {} };
 
-  // ---------------- установленная версия: electron-updater
-  let au = null;
-  if (!portable) {
-    try { au = require('electron-updater').autoUpdater; } catch { /* нет модуля */ }
-    if (au) {
-      au.autoDownload = true;              // качаем в фоне сразу, как только нашли
-      au.autoInstallOnAppQuit = true;      // тихо ставим при закрытии — как в Chrome/Discord, без навязчивых окон
-      au.on('checking-for-update', () => { if (!['downloading', 'ready'].includes(state.status)) emit({ status: 'checking', error: null }); });
-      au.on('update-available', (i) => emit({ status: 'downloading', version: i.version, percent: 0 }));
-      au.on('update-not-available', () => emit({ status: 'latest' }));
-      au.on('download-progress', (p) => emit({ status: 'downloading', percent: Math.round(p.percent || 0) }));
-      au.on('update-downloaded', (i) => emit({ status: 'ready', version: i.version, percent: 100 }));
-      au.on('error', (e) => emit({ status: 'error', error: String(e && e.message || e).slice(0, 200) }));
-    }
-  }
+  let latest = null; // { version, url, size, installer }
 
-  // ---------------- переносная версия: свой загрузчик
-  let latest = null; // { version, url, size }
-  async function checkPortable() {
+  // ---- проверка последнего релиза через GitHub API (одинаково для установленной и переносной версии)
+  async function checkRelease() {
     emit({ status: 'checking', error: null });
     const r = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { 'User-Agent': 'AquaLauncher', Accept: 'application/vnd.github+json' } });
     if (!r.ok) throw new Error('GitHub HTTP ' + r.status);
     const j = await r.json();
     const v = String(j.tag_name || '').replace(/^v/, '');
-    const asset = (j.assets || []).find((a) => /Portable.*\.exe$/i.test(a.name));
-    if (!v || !asset || !newer(v, app.getVersion())) { emit({ status: 'latest' }); return; }
-    latest = { version: v, url: asset.browser_download_url, size: asset.size };
+    const assets = j.assets || [];
+    // переносная версия берёт Portable .exe; установленная — обычный установщик (NSIS oneClick)
+    const pick = portable
+      ? assets.find((a) => /Portable.*\.exe$/i.test(a.name))
+      : (assets.find((a) => /^AquaLauncher-(Setup-)?[\d.]+\.exe$/i.test(a.name) && !/Portable/i.test(a.name))
+          || assets.find((a) => /\.exe$/i.test(a.name) && !/Portable/i.test(a.name) && !/\.blockmap$/i.test(a.name)));
+    if (!v || !pick || !newer(v, app.getVersion())) { latest = null; emit({ status: 'latest' }); return; }
+    latest = { version: v, url: pick.browser_download_url, size: pick.size, installer: !portable };
     emit({ status: 'available', version: v, percent: 0 });
   }
 
+  // ---- скачать файл с прогрессом
+  async function download(url, dest) {
+    const r = await net.fetch(url, { headers: { 'User-Agent': 'AquaLauncher' } });
+    if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
+    const total = Number(r.headers.get('content-length')) || (latest && latest.size) || 0;
+    const out = fs.createWriteStream(dest);
+    const reader = r.body.getReader();
+    let got = 0, last = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      got += value.length;
+      if (!out.write(Buffer.from(value))) await new Promise((ok) => out.once('drain', ok));
+      const p = total ? Math.floor(got / total * 100) : 0;
+      if (p !== last) { last = p; emit({ status: 'downloading', percent: p }); }
+    }
+    await new Promise((ok, bad) => out.end((e) => (e ? bad(e) : ok())));
+    if (total && fs.statSync(dest).size !== total) throw new Error('download incomplete');
+  }
+
+  // ---- установленная версия, шаг 1: скачать установщик новой версии
+  let setupPath = null;      // путь к уже скачанному установщику
+  let dl = false;            // идёт загрузка (защита от повторного клика)
+  async function downloadSetup() {
+    if (!latest) { shell.openExternal(RELEASES); return; }
+    if (dl) return;
+    dl = true;
+    emit({ status: 'downloading', percent: 0 });
+    const setup = path.join(os.tmpdir(), `AquaLauncher-Setup-${latest.version}.exe`);
+    try {
+      await download(latest.url, setup);
+    } catch (e) {
+      try { fs.unlinkSync(setup); } catch { /* ignore */ }
+      dl = false;
+      emit({ status: 'error', error: String(e.message || e).slice(0, 200) });
+      return;
+    }
+    dl = false;
+    setupPath = setup;
+    emit({ status: 'ready', percent: 100 });
+  }
+
+  // ---- установленная версия, шаг 2: запустить установщик и выйти
+  // NSIS oneClick сам закроет старую версию, удалит её, поставит новую и перезапустит (runAfterFinish).
+  let launched = false;
+  function runSetup() {
+    if (launched) return;
+    if (!setupPath || !fs.existsSync(setupPath)) { downloadSetup(); return; }
+    launched = true;
+    try {
+      spawn(setupPath, [], { detached: true, stdio: 'ignore' }).unref();
+    } catch (e) {
+      launched = false;
+      emit({ status: 'error', error: String(e.message || e).slice(0, 200) });
+      shell.openExternal(RELEASES);
+      return;
+    }
+    emit({ status: 'ready', percent: 100 });
+    setTimeout(() => app.quit(), 800);
+  }
+
+  // ---- переносная версия: скачать новый .exe и заменить файл после закрытия
   async function installPortable() {
     if (!latest || !portableFile) { shell.openExternal(RELEASES); return; }
     emit({ status: 'downloading', percent: 0 });
     const tmp = portableFile + '.update';
     try {
-      const r = await net.fetch(latest.url, { headers: { 'User-Agent': 'AquaLauncher' } });
-      if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
-      const total = Number(r.headers.get('content-length')) || latest.size || 0;
-      const out = fs.createWriteStream(tmp);
-      const reader = r.body.getReader();
-      let got = 0, last = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        got += value.length;
-        if (!out.write(Buffer.from(value))) await new Promise((ok) => out.once('drain', ok));
-        const p = total ? Math.floor(got / total * 100) : 0;
-        if (p !== last) { last = p; emit({ status: 'downloading', percent: p }); }
-      }
-      await new Promise((ok, bad) => out.end((e) => (e ? bad(e) : ok())));
-      if (total && fs.statSync(tmp).size !== total) throw new Error('download incomplete');
+      await download(latest.url, tmp);
     } catch (e) {
       try { fs.unlinkSync(tmp); } catch { /* ignore */ }
       emit({ status: 'error', error: String(e.message || e).slice(0, 200) });
       return;
     }
     emit({ status: 'ready', percent: 100 });
-    // После выхода лаунчера скрипт заменяет .exe (повторяя, пока файл занят) и запускает новую версию.
-    // Паузу делаем через ping (timeout падает без консоли), а сам скрипт запускаем скрытно через wscript,
-    // чтобы не мелькала консоль и обновление реально применялось.
     const stamp = Date.now();
     const script = path.join(os.tmpdir(), `aqua-update-${stamp}.cmd`);
     const vbs = path.join(os.tmpdir(), `aqua-update-${stamp}.vbs`);
     fs.writeFileSync(script, [
-      '@echo off',
-      'set n=0',
-      ':retry',
-      'ping -n 2 127.0.0.1 >nul',                      // надёжная пауза ~1с
-      `move /y "${tmp}" "${portableFile}" >nul 2>&1`,  // ждём, пока лаунчер закроется и освободит .exe
+      '@echo off', 'set n=0', ':retry',
+      'ping -n 2 127.0.0.1 >nul',
+      `move /y "${tmp}" "${portableFile}" >nul 2>&1`,
       'if not errorlevel 1 goto ok',
-      'set /a n+=1',
-      'if %n% lss 120 goto retry',                     // до ~2 минут попыток
-      'goto cleanup',
-      ':ok',
-      `start "" "${portableFile}"`,
-      ':cleanup',
-      `del "${vbs}" >nul 2>&1`,
-      'del "%~f0" >nul 2>&1',
+      'set /a n+=1', 'if %n% lss 120 goto retry', 'goto cleanup',
+      ':ok', `start "" "${portableFile}"`,
+      ':cleanup', `del "${vbs}" >nul 2>&1`, 'del "%~f0" >nul 2>&1',
     ].join('\r\n'));
     fs.writeFileSync(vbs, `CreateObject("WScript.Shell").Run "cmd /c ""${script}""", 0, False`);
     spawn('wscript.exe', [vbs], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
@@ -114,10 +142,8 @@ function init(send, enabled) {
   const check = async () => {
     if (busy || ['downloading', 'ready'].includes(state.status)) return state;
     busy = true;
-    try {
-      if (portable) await checkPortable();
-      else if (au) await au.checkForUpdates();
-    } catch (e) { emit({ status: 'error', error: String(e.message || e).slice(0, 200) }); }
+    try { await checkRelease(); }
+    catch (e) { emit({ status: 'error', error: String(e.message || e).slice(0, 200) }); }
     finally { busy = false; }
     return state;
   };
@@ -130,10 +156,15 @@ function init(send, enabled) {
   return {
     state,
     check,
-    focus: () => { if (Date.now() - lastCheck > 5 * 60 * 1000) auto(); }, // вернулись в окно — быстрая проверка
+    focus: () => { if (Date.now() - lastCheck > 5 * 60 * 1000) auto(); },
     install: () => {
-      if (portable) { if (state.status === 'available') installPortable(); return; }
-      if (au && state.status === 'ready') au.quitAndInstall(true, true); // тихая установка + перезапуск
+      if (portable) {
+        if (['available', 'error'].includes(state.status)) installPortable();
+        return;
+      }
+      // Установленная версия: «Обновить» скачивает установщик, «Перезапустить» его запускает.
+      if (state.status === 'ready') runSetup();
+      else if (['available', 'error'].includes(state.status)) downloadSetup();
     },
     page: () => shell.openExternal(RELEASES),
   };
