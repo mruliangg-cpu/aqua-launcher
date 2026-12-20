@@ -33,6 +33,7 @@ public final class ModuleManager {
         add(new TextHudModule("CPS", "Клики в секунду (левая | правая)", Category.HUD, 0.08f, 0.06f,
                 () -> ClickTracker.left() + " | " + ClickTracker.right() + " CPS"), true);
         add(new Keystrokes(), true);
+        add(new PearlCam(), false);
         add(new Coordinates(), false);
         add(new Compass(), false);
         add(new ArmorStatus(), true);
