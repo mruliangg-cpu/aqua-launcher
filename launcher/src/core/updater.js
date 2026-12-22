@@ -92,20 +92,31 @@ function init(send, enabled) {
   // ---- установленная версия, шаг 2: запустить установщик и выйти
   // NSIS oneClick сам закроет старую версию, удалит её, поставит новую и перезапустит (runAfterFinish).
   let launched = false;
-  function runSetup() {
+  async function runSetup() {
     if (launched) return;
     if (!setupPath || !fs.existsSync(setupPath)) { downloadSetup(); return; }
     launched = true;
+    // Запускаем установщик системным способом (надёжнее spawn), с запасным вариантом.
+    let opened = false;
     try {
-      spawn(setupPath, [], { detached: true, stdio: 'ignore' }).unref();
-    } catch (e) {
-      launched = false;
-      emit({ status: 'error', error: String(e.message || e).slice(0, 200) });
-      shell.openExternal(RELEASES);
-      return;
+      const err = await shell.openPath(setupPath);
+      opened = !err;
+      if (err) throw new Error(err);
+    } catch (e1) {
+      try {
+        spawn(setupPath, [], { detached: true, stdio: 'ignore' }).unref();
+        opened = true;
+      } catch (e2) {
+        launched = false;
+        emit({ status: 'error', error: ('не удалось запустить установщик: ' + (e1.message || e1)).slice(0, 200) });
+        shell.openExternal(RELEASES);
+        return;
+      }
     }
+    if (!opened) { launched = false; return; }
     emit({ status: 'ready', percent: 100 });
-    setTimeout(() => app.quit(), 800);
+    // Принудительно закрываем лаунчер, иначе установщик не сможет заменить файлы.
+    setTimeout(() => { try { app.quit(); } catch { /* ignore */ } app.exit(0); }, 1500);
   }
 
   // ---- переносная версия: скачать новый .exe и заменить файл после закрытия
